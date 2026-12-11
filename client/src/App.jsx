@@ -316,6 +316,19 @@ export default function InvoiceFormPage() {
           </ol>
         </section>
 
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-teal-200 bg-teal-50/80 px-4 py-3 text-sm text-teal-950">
+          <p>
+            Saved drafts can be reviewed, validated, and submitted from the{' '}
+            <strong>Drafts</strong> page.
+          </p>
+          <Link
+            to="/drafts"
+            className="rounded bg-teal-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-900"
+          >
+            Open Drafts →
+          </Link>
+        </div>
+
         <section className="rounded-lg border border-slate-200 bg-white">
           <div className="border-b border-slate-200 bg-slate-50 px-4 py-3">
             <h2 className="text-sm font-bold uppercase tracking-wide text-slate-800">

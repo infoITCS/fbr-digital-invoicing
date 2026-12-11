@@ -79,6 +79,14 @@ export async function fetchDashboard(params = {}) {
   return data;
 }
 
+/** Drafts / work-queue: draft, validated, validation_failed */
+export async function fetchDrafts(params = {}) {
+  const { data } = await api.get('/invoices/dashboard', {
+    params: { list: 'drafts', limit: 20, ...params },
+  });
+  return data;
+}
+
 export async function getInvoice(id) {
   const { data } = await api.get(`/invoices/${id}`);
   return data;

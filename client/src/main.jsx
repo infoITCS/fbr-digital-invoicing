@@ -5,6 +5,8 @@ import { MsalProvider } from '@azure/msal-react';
 import './index.css';
 import InvoiceFormPage from './App.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
+import DraftsPage from './pages/DraftsPage.jsx';
+import DraftReviewPage from './pages/DraftReviewPage.jsx';
 import InvoiceDetailPage from './pages/InvoiceDetailPage.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import RequireAuth from './components/RequireAuth.jsx';
@@ -89,6 +91,22 @@ function Root() {
             element={
               <RequireAuth>
                 <DashboardPage />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/drafts"
+            element={
+              <RequireAuth>
+                <DraftsPage />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/drafts/:id"
+            element={
+              <RequireAuth>
+                <DraftReviewPage />
               </RequireAuth>
             }
           />

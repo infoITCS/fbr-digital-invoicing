@@ -86,7 +86,16 @@ router.get('/dashboard', async (req, res, next) => {
     const listMode = String(req.query.list || 'submitted').toLowerCase();
 
     const listFilter = {};
-    if (listMode === 'all') {
+    if (listMode === 'drafts' || listMode === 'pending') {
+      // Work queue: not yet submitted to FBR
+      if (statusFilter && Object.values(STATUS).includes(statusFilter)) {
+        listFilter.status = statusFilter;
+      } else {
+        listFilter.status = {
+          $in: [STATUS.DRAFT, STATUS.VALIDATED, STATUS.VALIDATION_FAILED],
+        };
+      }
+    } else if (listMode === 'all') {
       // no status lock
     } else if (statusFilter && Object.values(STATUS).includes(statusFilter)) {
       listFilter.status = statusFilter;
@@ -94,7 +103,11 @@ router.get('/dashboard', async (req, res, next) => {
       listFilter.status = STATUS.SUBMITTED;
     }
 
-    if (statusFilter && listMode === 'all' && Object.values(STATUS).includes(statusFilter)) {
+    if (
+      statusFilter &&
+      listMode === 'all' &&
+      Object.values(STATUS).includes(statusFilter)
+    ) {
       listFilter.status = statusFilter;
     }
 

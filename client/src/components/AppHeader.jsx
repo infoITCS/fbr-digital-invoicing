@@ -38,6 +38,9 @@ export default function AppHeader({ statusLabel }) {
             <NavLink to="/" end className={linkClass}>
               New Invoice
             </NavLink>
+            <NavLink to="/drafts" className={linkClass}>
+              Drafts
+            </NavLink>
             <NavLink to="/dashboard" className={linkClass}>
               Dashboard
             </NavLink>
