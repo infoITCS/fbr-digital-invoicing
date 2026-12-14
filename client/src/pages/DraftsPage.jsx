@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import AppHeader from '../components/AppHeader';
 import DateRangeFilters from '../components/DateRangeFilters';
+import ViewModeToggle from '../components/ViewModeToggle';
 import { fetchDrafts } from '../api';
 import { getScenarioLabel } from '../constants';
 import { isInvoiceEditable } from '../utils/invoiceForm';
@@ -63,6 +64,7 @@ export default function DraftsPage() {
   const [timeTo, setTimeTo] = useState('');
   const [datePreset, setDatePreset] = useState('all');
   const [page, setPage] = useState(1);
+  const [viewMode, setViewMode] = useState('table');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -227,7 +229,7 @@ export default function DraftsPage() {
         ) : null}
 
         <section className="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.06)]">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-3.5">
             <div>
               <h3 className="text-sm font-bold text-slate-900">
                 {loading
@@ -238,6 +240,7 @@ export default function DraftsPage() {
                 Page {pagination.page} of {pagination.totalPages}
               </p>
             </div>
+            <ViewModeToggle mode={viewMode} onChange={setViewMode} />
           </div>
 
           {loading && invoices.length === 0 ? (
@@ -263,7 +266,7 @@ export default function DraftsPage() {
             </div>
           ) : null}
 
-          {invoices.length > 0 ? (
+          {invoices.length > 0 && viewMode === 'table' ? (
             <div className="overflow-x-auto">
               <table className="min-w-full text-left text-sm">
                 <thead>
@@ -377,6 +380,100 @@ export default function DraftsPage() {
                   })}
                 </tbody>
               </table>
+            </div>
+          ) : null}
+
+          {invoices.length > 0 && viewMode === 'cards' ? (
+            <div className="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3">
+              {invoices.map((inv, index) => {
+                const id = inv._id || inv.localInvoiceId;
+                const sr =
+                  (pagination.page - 1) * (pagination.limit || 20) + index + 1;
+                return (
+                  <article
+                    key={id}
+                    className="flex flex-col rounded-xl border border-slate-200 bg-gradient-to-b from-white to-slate-50/80 p-4 shadow-sm transition hover:border-teal-200 hover:shadow-md"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="font-mono text-[11px] font-semibold text-slate-400">
+                        #{sr}
+                      </span>
+                      <span
+                        className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusClass(
+                          inv.status
+                        )}`}
+                      >
+                        {statusLabel(inv.status)}
+                      </span>
+                    </div>
+                    <h4
+                      className="mt-2 truncate text-sm font-bold text-slate-900"
+                      title={inv.buyerBusinessName || ''}
+                    >
+                      {inv.buyerBusinessName || 'Untitled buyer'}
+                    </h4>
+                    <p className="mt-0.5 font-mono text-xs text-slate-500">
+                      {inv.invoiceDate || '—'}
+                    </p>
+                    <p
+                      className="mt-2 line-clamp-2 text-xs text-slate-600"
+                      title={getScenarioLabel(inv.scenarioId)}
+                    >
+                      {getScenarioLabel(inv.scenarioId)}
+                    </p>
+                    <div className="mt-3 grid grid-cols-3 gap-2 rounded-lg border border-slate-100 bg-white p-2.5">
+                      <div>
+                        <p className="text-[10px] font-semibold uppercase text-slate-400">
+                          Rate
+                        </p>
+                        <p className="mt-0.5 font-mono text-xs font-semibold text-slate-800">
+                          {inv.taxRatesLabel ||
+                            (inv.taxRates || []).join(', ') ||
+                            '—'}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] font-semibold uppercase text-slate-400">
+                          Tax
+                        </p>
+                        <p className="mt-0.5 font-mono text-xs text-slate-800">
+                          {formatMoney(
+                            inv.salesTaxApplicable ??
+                              inv.totals?.salesTaxApplicable
+                          )}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] font-semibold uppercase text-slate-400">
+                          Total
+                        </p>
+                        <p className="mt-0.5 font-mono text-xs font-bold text-teal-900">
+                          {formatMoney(inv.totals?.totalValues)}
+                        </p>
+                      </div>
+                    </div>
+                    <p className="mt-2 text-[11px] text-slate-400">
+                      Updated {formatDateTime(inv.updatedAt || inv.validatedAt)}
+                    </p>
+                    <div className="mt-auto flex flex-wrap gap-2 pt-3">
+                      <Link
+                        to={`/drafts/${id}`}
+                        className="inline-flex flex-1 items-center justify-center rounded-md bg-teal-800 px-3 py-2 text-xs font-semibold text-white hover:bg-teal-900"
+                      >
+                        Review
+                      </Link>
+                      {isInvoiceEditable(inv.status) ? (
+                        <Link
+                          to={`/edit/${id}`}
+                          className="inline-flex items-center justify-center rounded-md border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                        >
+                          Edit
+                        </Link>
+                      ) : null}
+                    </div>
+                  </article>
+                );
+              })}
             </div>
           ) : null}
 
