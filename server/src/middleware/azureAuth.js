@@ -56,7 +56,8 @@ async function verifyMicrosoftToken(token) {
       const { payload } = await jwtVerify(token, attempt.jwks, {
         issuer: attempt.issuer,
         audience: audiences,
-        clockTolerance: 60,
+        // Allow small clock skew between servers / browsers (seconds)
+        clockTolerance: 300,
       });
 
       const tid = payload.tid || payload.tenantId;

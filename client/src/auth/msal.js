@@ -2,6 +2,13 @@ import { PublicClientApplication, EventType } from '@azure/msal-browser';
 
 let msalInstance = null;
 let authConfig = null;
+let keepAliveTimer = null;
+
+/** Renew the Microsoft token this many seconds before it expires */
+const TOKEN_RENEWAL_OFFSET_SECONDS = 600; // 10 minutes
+
+/** While the tab is open, silently refresh about every 20 minutes */
+const KEEP_ALIVE_MS = 20 * 60 * 1000;
 
 export async function loadAuthConfig() {
   const base = import.meta.env.VITE_API_BASE_URL || '/api';
@@ -32,8 +39,14 @@ export async function initMsal() {
       navigateToLoginRequestUrl: true,
     },
     cache: {
-      cacheLocation: 'sessionStorage',
-      storeAuthStateInCookie: false,
+      // localStorage keeps sign-in across tab closes / refreshes (longer session)
+      cacheLocation: 'localStorage',
+      storeAuthStateInCookie: true,
+    },
+    system: {
+      // Start silent renewal earlier so API calls rarely hit an expired ID token
+      tokenRenewalOffsetSeconds: TOKEN_RENEWAL_OFFSET_SECONDS,
+      allowRedirectInIframe: false,
     },
   });
 
@@ -42,7 +55,11 @@ export async function initMsal() {
 
   // Keep active account in sync
   msalInstance.addEventCallback((event) => {
-    if (event.eventType === EventType.LOGIN_SUCCESS && event.payload?.account) {
+    if (
+      (event.eventType === EventType.LOGIN_SUCCESS ||
+        event.eventType === EventType.ACQUIRE_TOKEN_SUCCESS) &&
+      event.payload?.account
+    ) {
       msalInstance.setActiveAccount(event.payload.account);
     }
   });
@@ -51,6 +68,8 @@ export async function initMsal() {
   if (accounts.length && !msalInstance.getActiveAccount()) {
     msalInstance.setActiveAccount(accounts[0]);
   }
+
+  startSessionKeepAlive();
 
   return msalInstance;
 }
@@ -74,6 +93,8 @@ export async function getApiToken() {
   const account = instance.getActiveAccount() || instance.getAllAccounts()[0];
   if (!account) return null;
 
+  instance.setActiveAccount(account);
+
   try {
     const result = await instance.acquireTokenSilent({
       ...loginRequest,
@@ -82,5 +103,29 @@ export async function getApiToken() {
     return result.idToken || result.accessToken || null;
   } catch {
     return null;
+  }
+}
+
+/**
+ * Periodically renew the Microsoft token while this tab stays open.
+ * Does not change Entra max lifetime — it uses silent refresh so users
+ * are not kicked out as soon as the 1-hour ID token expires.
+ */
+export function startSessionKeepAlive() {
+  if (keepAliveTimer != null) return;
+  keepAliveTimer = window.setInterval(() => {
+    getApiToken().catch(() => {
+      /* ignore — next API call / RequireAuth will handle re-login */
+    });
+  }, KEEP_ALIVE_MS);
+
+  // Refresh once soon after load if already signed in
+  getApiToken().catch(() => {});
+}
+
+export function stopSessionKeepAlive() {
+  if (keepAliveTimer != null) {
+    window.clearInterval(keepAliveTimer);
+    keepAliveTimer = null;
   }
 }

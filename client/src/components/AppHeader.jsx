@@ -1,5 +1,6 @@
 import { NavLink } from 'react-router-dom';
 import { useMsal, useAccount } from '@azure/msal-react';
+import { stopSessionKeepAlive } from '../auth/msal';
 
 const linkClass = ({ isActive }) =>
   `rounded px-3 py-1.5 text-xs font-semibold transition ${
@@ -13,6 +14,7 @@ export default function AppHeader({ statusLabel, onNewInvoice }) {
   const account = useAccount(instance.getActiveAccount() || undefined);
 
   const handleSignOut = () => {
+    stopSessionKeepAlive();
     instance.logoutRedirect({
       postLogoutRedirectUri: window.location.origin,
     });
