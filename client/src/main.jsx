@@ -87,6 +87,14 @@ function Root() {
             }
           />
           <Route
+            path="/edit/:id"
+            element={
+              <RequireAuth>
+                <InvoiceFormPage />
+              </RequireAuth>
+            }
+          />
+          <Route
             path="/dashboard"
             element={
               <RequireAuth>

@@ -9,6 +9,7 @@ import {
   validateInvoice,
 } from '../api';
 import { getScenarioLabel } from '../constants';
+import { isInvoiceEditable } from '../utils/invoiceForm';
 import { MSG, humanizeApiError } from '../utils/userMessages';
 import { formatMoney } from '../utils/validation';
 
@@ -87,10 +88,8 @@ export default function DraftReviewPage() {
     status === 'submitted' ||
     status === 'submission_pending' ||
     status === 'submission_unknown';
-  const canValidate =
-    busy == null &&
-    invoice &&
-    !locked;
+  const canEdit = invoice && isInvoiceEditable(status);
+  const canValidate = busy == null && invoice && !locked;
   const canSubmit = busy == null && status === 'validated';
 
   const handleValidate = async () => {
@@ -178,7 +177,7 @@ export default function DraftReviewPage() {
           <div>
             <h2 className="text-lg font-bold text-slate-900">Review draft</h2>
             <p className="text-xs text-slate-500">
-              Check the invoice, validate with FBR, then submit.
+              Check the invoice, edit if needed, validate with FBR, then submit.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -188,6 +187,14 @@ export default function DraftReviewPage() {
             >
               ← Back to drafts
             </Link>
+            {canEdit ? (
+              <Link
+                to={`/edit/${invoice._id || invoice.localInvoiceId || id}`}
+                className="rounded border border-slate-700 bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 hover:bg-slate-50"
+              >
+                Edit draft
+              </Link>
+            ) : null}
             <button
               type="button"
               onClick={load}
@@ -213,10 +220,19 @@ export default function DraftReviewPage() {
           <>
             <Section title="Actions">
               <p className="mb-3 text-xs text-slate-500">
-                Steps: 1) Review details below → 2) Validate with FBR → 3) Submit
-                to FBR. Submit stays disabled until validation succeeds.
+                Steps: 1) Review or Edit → 2) Validate with FBR → 3) Submit to
+                FBR. Submit stays disabled until validation succeeds. Edit only
+                changes your saved draft; it does not send anything to FBR.
               </p>
               <div className="flex flex-wrap gap-2">
+                {canEdit ? (
+                  <Link
+                    to={`/edit/${invoice._id || invoice.localInvoiceId || id}`}
+                    className="rounded border border-slate-700 bg-white px-4 py-2 text-sm font-semibold text-slate-900 hover:bg-slate-50"
+                  >
+                    Edit draft
+                  </Link>
+                ) : null}
                 <button
                   type="button"
                   onClick={handleValidate}

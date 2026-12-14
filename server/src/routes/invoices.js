@@ -69,10 +69,59 @@ function rejectIfNotEditable(invoice, res) {
   return false;
 }
 
+const DATE_FIELDS = new Set([
+  'invoiceDate',
+  'createdAt',
+  'updatedAt',
+  'submittedAt',
+  'validatedAt',
+]);
+
+/**
+ * Build a Mongo range filter for invoice date (YYYY-MM-DD string) or Date fields.
+ * Supports optional time (HH:mm) for Date fields. Empty range = all months / all time.
+ */
+function buildDateTimeRangeFilter(dateField, dateFrom, dateTo, timeFrom, timeTo) {
+  const field = DATE_FIELDS.has(dateField) ? dateField : 'invoiceDate';
+  const fromDate = String(dateFrom || '').trim();
+  const toDate = String(dateTo || '').trim();
+  const fromTime = String(timeFrom || '').trim();
+  const toTime = String(timeTo || '').trim();
+
+  if (!fromDate && !toDate && !fromTime && !toTime) {
+    return null;
+  }
+
+  if (field === 'invoiceDate') {
+    // Lexicographic compare works for YYYY-MM-DD; time ignored for invoice date
+    const range = {};
+    if (fromDate) range.$gte = fromDate;
+    if (toDate) range.$lte = toDate;
+    return Object.keys(range).length ? { invoiceDate: range } : null;
+  }
+
+  const range = {};
+  if (fromDate) {
+    const t = /^\d{2}:\d{2}$/.test(fromTime) ? fromTime : '00:00';
+    const d = new Date(`${fromDate}T${t}:00`);
+    if (!Number.isNaN(d.getTime())) range.$gte = d;
+  } else if (/^\d{2}:\d{2}$/.test(fromTime)) {
+    // time-only without date is ambiguous — ignore
+  }
+  if (toDate) {
+    const t = /^\d{2}:\d{2}$/.test(toTime) ? toTime : '23:59';
+    const d = new Date(`${toDate}T${t}:59.999`);
+    if (!Number.isNaN(d.getTime())) range.$lte = d;
+  }
+
+  return Object.keys(range).length ? { [field]: range } : null;
+}
+
 /**
  * GET /api/invoices/dashboard
- * Stats + filterable/paginated invoice list.
- * Query: q, status, dateFrom, dateTo, page, limit, list=submitted|all
+ * Stats + filterable/paginated invoice list (all historical months kept).
+ * Query: q, status, dateFrom, dateTo, timeFrom, timeTo, dateField,
+ *        page, limit, list=submitted|all|drafts
  */
 router.get('/dashboard', async (req, res, next) => {
   try {
@@ -83,6 +132,9 @@ router.get('/dashboard', async (req, res, next) => {
     const statusFilter = String(req.query.status || '').trim();
     const dateFrom = String(req.query.dateFrom || '').trim();
     const dateTo = String(req.query.dateTo || '').trim();
+    const timeFrom = String(req.query.timeFrom || '').trim();
+    const timeTo = String(req.query.timeTo || '').trim();
+    const dateField = String(req.query.dateField || 'invoiceDate').trim();
     const listMode = String(req.query.list || 'submitted').toLowerCase();
 
     const listFilter = {};
@@ -111,10 +163,15 @@ router.get('/dashboard', async (req, res, next) => {
       listFilter.status = statusFilter;
     }
 
-    if (dateFrom || dateTo) {
-      listFilter.invoiceDate = {};
-      if (dateFrom) listFilter.invoiceDate.$gte = dateFrom;
-      if (dateTo) listFilter.invoiceDate.$lte = dateTo;
+    const dateRange = buildDateTimeRangeFilter(
+      dateField,
+      dateFrom,
+      dateTo,
+      timeFrom,
+      timeTo
+    );
+    if (dateRange) {
+      Object.assign(listFilter, dateRange);
     }
 
     if (q) {
@@ -195,6 +252,9 @@ router.get('/dashboard', async (req, res, next) => {
         status: statusFilter || (listMode === 'submitted' ? STATUS.SUBMITTED : ''),
         dateFrom,
         dateTo,
+        timeFrom,
+        timeTo,
+        dateField: DATE_FIELDS.has(dateField) ? dateField : 'invoiceDate',
         list: listMode,
       },
     });

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import AppHeader from '../components/AppHeader';
+import DateRangeFilters from '../components/DateRangeFilters';
 import { fetchDrafts } from '../api';
 import { getScenarioLabel } from '../constants';
+import { isInvoiceEditable } from '../utils/invoiceForm';
 import { formatMoney } from '../utils/validation';
 
 function formatDateTime(value) {
@@ -17,12 +19,12 @@ function formatDateTime(value) {
 function statusClass(status) {
   switch (status) {
     case 'validated':
-      return 'border-emerald-300 bg-emerald-50 text-emerald-900';
+      return 'border-emerald-200 bg-emerald-50 text-emerald-800';
     case 'validation_failed':
-      return 'border-red-300 bg-red-50 text-red-800';
+      return 'border-red-200 bg-red-50 text-red-800';
     case 'draft':
     default:
-      return 'border-slate-300 bg-slate-50 text-slate-700';
+      return 'border-slate-200 bg-slate-100 text-slate-700';
   }
 }
 
@@ -31,13 +33,16 @@ function statusLabel(status) {
     case 'draft':
       return 'Draft';
     case 'validated':
-      return 'Validated — ready to submit';
+      return 'Ready to submit';
     case 'validation_failed':
-      return 'Validation failed';
+      return 'Needs fix';
     default:
       return status || '—';
   }
 }
+
+const fieldClass =
+  'mt-1 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm outline-none transition focus:border-teal-600 focus:ring-2 focus:ring-teal-100';
 
 export default function DraftsPage() {
   const [loading, setLoading] = useState(true);
@@ -51,6 +56,12 @@ export default function DraftsPage() {
   });
   const [q, setQ] = useState('');
   const [status, setStatus] = useState('');
+  const [dateField, setDateField] = useState('invoiceDate');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [timeFrom, setTimeFrom] = useState('');
+  const [timeTo, setTimeTo] = useState('');
+  const [datePreset, setDatePreset] = useState('all');
   const [page, setPage] = useState(1);
 
   const load = useCallback(async () => {
@@ -60,6 +71,11 @@ export default function DraftsPage() {
       const data = await fetchDrafts({
         q,
         status: status || undefined,
+        dateField,
+        dateFrom,
+        dateTo,
+        timeFrom,
+        timeTo,
         page,
         limit: 20,
       });
@@ -74,7 +90,7 @@ export default function DraftsPage() {
     } finally {
       setLoading(false);
     }
-  }, [q, status, page]);
+  }, [q, status, dateField, dateFrom, dateTo, timeFrom, timeTo, page]);
 
   useEffect(() => {
     load();
@@ -86,95 +102,163 @@ export default function DraftsPage() {
     if (page === 1) load();
   };
 
+  const clearFilters = () => {
+    setQ('');
+    setStatus('');
+    setDateField('invoiceDate');
+    setDateFrom('');
+    setDateTo('');
+    setTimeFrom('');
+    setTimeTo('');
+    setDatePreset('all');
+    setPage(1);
+  };
+
   return (
-    <div className="min-h-screen bg-[linear-gradient(180deg,#f0f4f8_0%,#ffffff_28%,#f8fafc_100%)]">
+    <div className="min-h-screen bg-[linear-gradient(165deg,#e8f2f0_0%,#f8fafc_32%,#ffffff_100%)]">
       <AppHeader />
 
-      <main className="mx-auto max-w-6xl space-y-5 px-4 py-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <main className="mx-auto max-w-6xl space-y-6 px-4 py-8">
+        <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h2 className="text-lg font-bold text-slate-900">Draft invoices</h2>
-            <p className="text-xs text-slate-500">
-              Review saved drafts, validate with FBR, then submit. Submitted
-              invoices appear on the Dashboard.
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-teal-800">
+              Work queue
+            </p>
+            <h2 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
+              Draft invoices
+            </h2>
+            <p className="mt-1 max-w-xl text-sm text-slate-600">
+              Review, edit, and validate before sending to FBR. Submitted
+              invoices stay on the Dashboard.
             </p>
           </div>
           <Link
             to="/"
-            className="rounded border border-teal-700 bg-teal-50 px-3 py-1.5 text-xs font-semibold text-teal-900 hover:bg-teal-100"
+            className="inline-flex items-center gap-1.5 rounded-md bg-teal-800 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-900"
           >
-            + New invoice
+            <span className="text-base leading-none">+</span> New invoice
           </Link>
         </div>
 
         <form
           onSubmit={onSearch}
-          className="flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 bg-white p-4"
+          className="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.06)]"
         >
-          <label className="min-w-[180px] flex-1 text-xs font-semibold text-slate-600">
-            Search
-            <input
-              className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Buyer, ref no, scenario…"
-            />
-          </label>
-          <label className="text-xs font-semibold text-slate-600">
-            Status
-            <select
-              className="mt-1 block rounded border border-slate-300 px-3 py-2 text-sm"
-              value={status}
-              onChange={(e) => {
-                setStatus(e.target.value);
+          <div className="border-b border-slate-100 bg-slate-50/80 px-5 py-3">
+            <h3 className="text-sm font-bold text-slate-800">Find drafts</h3>
+          </div>
+          <div className="space-y-4 p-5">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <label className="flex flex-col text-xs font-semibold text-slate-600 sm:col-span-2">
+                Search
+                <input
+                  className={fieldClass}
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  placeholder="Buyer, reference, scenario…"
+                />
+              </label>
+              <label className="flex flex-col text-xs font-semibold text-slate-600">
+                Status
+                <select
+                  className={fieldClass}
+                  value={status}
+                  onChange={(e) => {
+                    setStatus(e.target.value);
+                    setPage(1);
+                  }}
+                >
+                  <option value="">All drafts / pending</option>
+                  <option value="draft">Draft only</option>
+                  <option value="validated">Ready to submit</option>
+                  <option value="validation_failed">Needs fix</option>
+                </select>
+              </label>
+            </div>
+
+            <DateRangeFilters
+              dateField={dateField}
+              dateFrom={dateFrom}
+              dateTo={dateTo}
+              timeFrom={timeFrom}
+              timeTo={timeTo}
+              preset={datePreset}
+              showSubmittedField={false}
+              onChange={(patch) => {
+                if (patch.dateField != null) setDateField(patch.dateField);
+                if (patch.dateFrom != null) setDateFrom(patch.dateFrom);
+                if (patch.dateTo != null) setDateTo(patch.dateTo);
+                if (patch.timeFrom != null) setTimeFrom(patch.timeFrom);
+                if (patch.timeTo != null) setTimeTo(patch.timeTo);
+                if (patch.preset != null) setDatePreset(patch.preset);
                 setPage(1);
               }}
-            >
-              <option value="">All drafts / pending</option>
-              <option value="draft">Draft only</option>
-              <option value="validated">Validated (ready to submit)</option>
-              <option value="validation_failed">Validation failed</option>
-            </select>
-          </label>
-          <button
-            type="submit"
-            className="rounded bg-teal-800 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-900"
-          >
-            Search
-          </button>
-          <button
-            type="button"
-            onClick={load}
-            className="rounded border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50"
-          >
-            Refresh
-          </button>
+            />
+
+            <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-4">
+              <button
+                type="submit"
+                className="rounded-md bg-teal-800 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-teal-900"
+              >
+                Apply filters
+              </button>
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="rounded-md border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Clear
+              </button>
+              <button
+                type="button"
+                onClick={load}
+                className="rounded-md border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Refresh
+              </button>
+            </div>
+          </div>
         </form>
 
         {error ? (
-          <p className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+          <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
             {error}
           </p>
         ) : null}
 
-        <section className="overflow-hidden rounded-lg border border-slate-200 bg-white">
-          <div className="border-b border-slate-200 bg-slate-50 px-4 py-3">
-            <h3 className="text-sm font-bold uppercase tracking-wide text-slate-800">
-              {loading
-                ? 'Loading…'
-                : `${pagination.total} invoice${pagination.total === 1 ? '' : 's'}`}
-            </h3>
+        <section className="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.06)]">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3.5">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">
+                {loading
+                  ? 'Loading…'
+                  : `${pagination.total} draft${pagination.total === 1 ? '' : 's'}`}
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                Page {pagination.page} of {pagination.totalPages}
+              </p>
+            </div>
           </div>
 
           {loading && invoices.length === 0 ? (
-            <p className="p-4 text-sm text-slate-500">Loading drafts…</p>
+            <p className="px-5 py-10 text-center text-sm text-slate-500">
+              Loading drafts…
+            </p>
           ) : null}
 
           {!loading && invoices.length === 0 ? (
-            <div className="space-y-2 p-6 text-center text-sm text-slate-600">
-              <p>No draft invoices yet.</p>
-              <Link to="/" className="font-semibold text-teal-800 underline">
-                Create a new invoice
+            <div className="px-5 py-12 text-center">
+              <p className="text-sm font-medium text-slate-700">
+                No drafts match these filters
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                Clear filters or create a new invoice.
+              </p>
+              <Link
+                to="/"
+                className="mt-4 inline-flex rounded-md bg-teal-800 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-900"
+              >
+                Create invoice
               </Link>
             </div>
           ) : null}
@@ -182,72 +266,127 @@ export default function DraftsPage() {
           {invoices.length > 0 ? (
             <div className="overflow-x-auto">
               <table className="min-w-full text-left text-sm">
-                <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
-                  <tr>
-                    <th className="px-3 py-2 font-semibold">Date</th>
-                    <th className="px-3 py-2 font-semibold">Buyer</th>
-                    <th className="px-3 py-2 font-semibold">Scenario</th>
-                    <th className="px-3 py-2 font-semibold">Total</th>
-                    <th className="px-3 py-2 font-semibold">Status</th>
-                    <th className="px-3 py-2 font-semibold">Updated</th>
-                    <th className="px-3 py-2 font-semibold">Action</th>
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50/90 text-[11px] uppercase tracking-wide text-slate-500">
+                    <th className="whitespace-nowrap px-4 py-3 font-semibold">
+                      Sr.
+                    </th>
+                    <th className="whitespace-nowrap px-4 py-3 font-semibold">
+                      Date
+                    </th>
+                    <th className="px-4 py-3 font-semibold">Buyer</th>
+                    <th className="px-4 py-3 font-semibold">Scenario</th>
+                    <th className="whitespace-nowrap px-4 py-3 font-semibold">
+                      Tax rate
+                    </th>
+                    <th className="whitespace-nowrap px-4 py-3 font-semibold">
+                      Sales tax
+                    </th>
+                    <th className="whitespace-nowrap px-4 py-3 font-semibold">
+                      Total
+                    </th>
+                    <th className="px-4 py-3 font-semibold">Status</th>
+                    <th className="whitespace-nowrap px-4 py-3 font-semibold">
+                      Updated
+                    </th>
+                    <th className="px-4 py-3 font-semibold text-right">
+                      Actions
+                    </th>
                   </tr>
                 </thead>
-                <tbody>
-                  {invoices.map((inv) => (
-                    <tr
-                      key={inv._id || inv.localInvoiceId}
-                      className="border-b border-slate-100 last:border-0"
-                    >
-                      <td className="whitespace-nowrap px-3 py-2 font-mono text-xs">
-                        {inv.invoiceDate || '—'}
-                      </td>
-                      <td className="max-w-[200px] truncate px-3 py-2">
-                        {inv.buyerBusinessName || '—'}
-                      </td>
-                      <td
-                        className="max-w-[180px] truncate px-3 py-2 text-xs text-slate-700"
-                        title={getScenarioLabel(inv.scenarioId)}
+                <tbody className="divide-y divide-slate-100">
+                  {invoices.map((inv, index) => {
+                    const id = inv._id || inv.localInvoiceId;
+                    const sr =
+                      (pagination.page - 1) * (pagination.limit || 20) +
+                      index +
+                      1;
+                    return (
+                      <tr
+                        key={id}
+                        className="transition hover:bg-teal-50/40"
                       >
-                        {getScenarioLabel(inv.scenarioId)}
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-2 font-mono text-xs">
-                        {formatMoney(inv.totals?.totalValues)}
-                      </td>
-                      <td className="px-3 py-2">
-                        <span
-                          className={`inline-flex rounded border px-2 py-0.5 text-[11px] font-semibold ${statusClass(
-                            inv.status
-                          )}`}
+                        <td className="px-4 py-3.5 font-mono text-xs text-slate-500">
+                          {sr}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3.5 font-mono text-xs text-slate-700">
+                          {inv.invoiceDate || '—'}
+                        </td>
+                        <td className="max-w-[200px] px-4 py-3.5">
+                          <p
+                            className="truncate font-medium text-slate-900"
+                            title={inv.buyerBusinessName || ''}
+                          >
+                            {inv.buyerBusinessName || '—'}
+                          </p>
+                        </td>
+                        <td
+                          className="max-w-[200px] truncate px-4 py-3.5 text-xs text-slate-600"
+                          title={getScenarioLabel(inv.scenarioId)}
                         >
-                          {statusLabel(inv.status)}
-                        </span>
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-2 text-xs text-slate-500">
-                        {formatDateTime(inv.updatedAt || inv.validatedAt)}
-                      </td>
-                      <td className="px-3 py-2">
-                        <Link
-                          to={`/drafts/${inv._id || inv.localInvoiceId}`}
-                          className="inline-flex rounded bg-teal-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-900"
-                        >
-                          Review
-                        </Link>
-                      </td>
-                    </tr>
-                  ))}
+                          {getScenarioLabel(inv.scenarioId)}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3.5">
+                          <span className="inline-flex rounded-md bg-slate-100 px-2 py-0.5 font-mono text-xs font-semibold text-slate-800">
+                            {inv.taxRatesLabel ||
+                              (inv.taxRates || []).join(', ') ||
+                              '—'}
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3.5 font-mono text-xs text-slate-700">
+                          {formatMoney(
+                            inv.salesTaxApplicable ??
+                              inv.totals?.salesTaxApplicable
+                          )}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3.5 font-mono text-xs font-bold text-slate-900">
+                          {formatMoney(inv.totals?.totalValues)}
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <span
+                            className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusClass(
+                              inv.status
+                            )}`}
+                          >
+                            {statusLabel(inv.status)}
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3.5 text-xs text-slate-500">
+                          {formatDateTime(inv.updatedAt || inv.validatedAt)}
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <div className="flex flex-wrap justify-end gap-1.5">
+                            <Link
+                              to={`/drafts/${id}`}
+                              className="inline-flex rounded-md bg-teal-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-900"
+                            >
+                              Review
+                            </Link>
+                            {isInvoiceEditable(inv.status) ? (
+                              <Link
+                                to={`/edit/${id}`}
+                                className="inline-flex rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                              >
+                                Edit
+                              </Link>
+                            ) : null}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
           ) : null}
 
           {pagination.totalPages > 1 ? (
-            <div className="flex items-center justify-between gap-3 border-t border-slate-200 px-4 py-3 text-sm">
+            <div className="flex items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/50 px-5 py-3 text-sm">
               <button
                 type="button"
                 disabled={page <= 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="rounded border border-slate-300 px-3 py-1 font-semibold disabled:opacity-40"
+                className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 disabled:opacity-40"
               >
                 Previous
               </button>
@@ -258,7 +397,7 @@ export default function DraftsPage() {
                 type="button"
                 disabled={page >= pagination.totalPages}
                 onClick={() => setPage((p) => p + 1)}
-                className="rounded border border-slate-300 px-3 py-1 font-semibold disabled:opacity-40"
+                className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 disabled:opacity-40"
               >
                 Next
               </button>

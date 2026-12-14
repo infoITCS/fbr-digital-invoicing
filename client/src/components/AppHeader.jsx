@@ -8,7 +8,7 @@ const linkClass = ({ isActive }) =>
       : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
   }`;
 
-export default function AppHeader({ statusLabel }) {
+export default function AppHeader({ statusLabel, onNewInvoice }) {
   const { instance } = useMsal();
   const account = useAccount(instance.getActiveAccount() || undefined);
 
@@ -35,7 +35,14 @@ export default function AppHeader({ statusLabel }) {
 
         <div className="flex flex-wrap items-center gap-2">
           <nav className="flex gap-2">
-            <NavLink to="/" end className={linkClass}>
+            <NavLink
+              to="/"
+              end
+              className={linkClass}
+              onClick={() => {
+                if (typeof onNewInvoice === 'function') onNewInvoice();
+              }}
+            >
               New Invoice
             </NavLink>
             <NavLink to="/drafts" className={linkClass}>

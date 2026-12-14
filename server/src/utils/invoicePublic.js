@@ -105,8 +105,24 @@ function toPublicInvoiceDetail(doc) {
   };
 }
 
+/**
+ * Unique tax rates from saved line items (as stored — not recalculated).
+ */
+function collectTaxRates(items = []) {
+  const seen = new Set();
+  const rates = [];
+  for (const item of items) {
+    const rate = item?.rate != null ? String(item.rate).trim() : '';
+    if (!rate || seen.has(rate)) continue;
+    seen.add(rate);
+    rates.push(rate);
+  }
+  return rates;
+}
+
 function toPublicInvoiceListItem(doc) {
   const detail = toPublicInvoiceDetail(doc);
+  const taxRates = collectTaxRates(detail.items);
   return {
     _id: detail.localInvoiceId,
     localInvoiceId: detail.localInvoiceId,
@@ -122,6 +138,10 @@ function toPublicInvoiceListItem(doc) {
     environment: detail.environment,
     totals: detail.totals,
     itemCount: detail.items.length,
+    /** Tax rates from line items, e.g. ["18%", "0%"] */
+    taxRates,
+    taxRatesLabel: taxRates.length ? taxRates.join(', ') : '—',
+    salesTaxApplicable: detail.totals?.salesTaxApplicable ?? 0,
     submittedAt: detail.submittedAt,
     createdAt: detail.createdAt,
     updatedAt: detail.updatedAt,

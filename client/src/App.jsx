@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import Field, { inputClass } from './components/Field';
 import ItemSection from './components/ItemSection';
 import ResponsePanel from './components/ResponsePanel';
@@ -12,6 +12,7 @@ import {
 } from './constants';
 import {
   getErrorPayload,
+  getInvoice,
   saveDraft,
   submitInvoice,
   validateInvoice,
@@ -28,6 +29,10 @@ import {
   summarizeFormErrors,
 } from './utils/userMessages';
 import { getStatusLabel } from './utils/statusLabels';
+import {
+  invoiceToForm,
+  isInvoiceEditable,
+} from './utils/invoiceForm';
 
 const LOCKED_STATUSES = new Set([
   'submission_pending',
@@ -36,6 +41,8 @@ const LOCKED_STATUSES = new Set([
 ]);
 
 export default function InvoiceFormPage() {
+  const { id: routeEditId } = useParams();
+  const navigate = useNavigate();
   const [form, setForm] = useState(createInitialForm);
   const [errors, setErrors] = useState({});
   const [invoiceId, setInvoiceId] = useState(null);
@@ -47,11 +54,15 @@ export default function InvoiceFormPage() {
   const [fbrResponse, setFbrResponse] = useState(null);
   const [fbrHttpStatus, setFbrHttpStatus] = useState(null);
   const [busy, setBusy] = useState(null);
+  const [loadError, setLoadError] = useState('');
+  const [loadingEdit, setLoadingEdit] = useState(Boolean(routeEditId));
   /** Last successful submit — shown after form is cleared for the next invoice */
   const [lastSubmit, setLastSubmit] = useState(null);
 
   const totals = useMemo(() => calcInvoiceTotals(form.items), [form.items]);
-  const formLocked = busy != null || LOCKED_STATUSES.has(status);
+  const formLocked =
+    busy != null || loadingEdit || LOCKED_STATUSES.has(status);
+  const isEditing = Boolean(invoiceId || routeEditId);
 
   const updateField = (name, value) => {
     setForm((prev) => ({ ...prev, [name]: value }));
@@ -65,6 +76,79 @@ export default function InvoiceFormPage() {
     setFbrInvoiceNumber(null);
     setQrCodeData(null);
   };
+
+  /** Full reset for “New Invoice” — clear form and result panel */
+  const handleNewInvoice = () => {
+    clearFormForNewEntry();
+    setLastSubmit(null);
+    setResultMessage('');
+    setResultError(null);
+    setFbrResponse(null);
+    setFbrHttpStatus(null);
+    setBusy(null);
+    setLoadError('');
+    setLoadingEdit(false);
+    if (routeEditId) {
+      navigate('/', { replace: true });
+    }
+  };
+
+  // Load saved draft for edit — exact stored fields only (no FBR call)
+  useEffect(() => {
+    if (!routeEditId) {
+      setLoadingEdit(false);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      setLoadingEdit(true);
+      setLoadError('');
+      try {
+        const data = await getInvoice(routeEditId);
+        if (cancelled) return;
+        const inv = data.invoice;
+        if (!inv) {
+          setLoadError('Invoice not found.');
+          return;
+        }
+        if (!isInvoiceEditable(inv.status)) {
+          setLoadError(
+            `This invoice cannot be edited (status: ${inv.status}). Open it from Drafts to review only.`
+          );
+          return;
+        }
+        const mapped = invoiceToForm(inv);
+        setForm(mapped);
+        setInvoiceId(inv._id || inv.localInvoiceId);
+        setStatus(inv.status || 'draft');
+        setFbrInvoiceNumber(inv.fbrInvoiceNumber ?? null);
+        setQrCodeData(inv.qrCodeData ?? null);
+        setErrors({});
+        setLastSubmit(null);
+        setResultMessage(
+          'Editing saved draft. Change fields if needed, then Save Draft. After any edit you must Validate with FBR again before Submit.'
+        );
+        setResultError(null);
+        setFbrResponse(inv.validationResponse || inv.submissionResponse || null);
+        setFbrHttpStatus(
+          inv.validationHttpStatus ?? inv.submissionHttpStatus ?? null
+        );
+      } catch (err) {
+        if (!cancelled) {
+          setLoadError(
+            err.response?.data?.message ||
+              err.message ||
+              'Failed to load invoice for editing.'
+          );
+        }
+      } finally {
+        if (!cancelled) setLoadingEdit(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [routeEditId]);
 
   const applyInvoiceState = (invoice, message, error = null, extras = {}) => {
     if (invoice?._id) setInvoiceId(invoice._id);
@@ -104,7 +188,19 @@ export default function InvoiceFormPage() {
     setResultError(null);
     try {
       const data = await saveDraft(form, invoiceId);
-      applyInvoiceState(data.invoice, MSG.draftSaved);
+      const savedId = data.invoice?._id || invoiceId;
+      clearFormForNewEntry();
+      setLastSubmit(null);
+      setFbrResponse(null);
+      setFbrHttpStatus(null);
+      setResultError(null);
+      if (routeEditId && savedId) {
+        navigate(`/drafts/${savedId}`, { replace: true });
+        return;
+      }
+      setResultMessage(
+        'Draft saved. The form is cleared — enter another invoice, or open Drafts to review, edit, and send to FBR.'
+      );
     } catch (err) {
       const payload = getErrorPayload(err);
       applyInvoiceState(
@@ -265,12 +361,40 @@ export default function InvoiceFormPage() {
 
   return (
     <div className="min-h-screen bg-[linear-gradient(180deg,#f0f4f8_0%,#ffffff_28%,#f8fafc_100%)]">
-      <AppHeader statusLabel={getStatusLabel(status)} />
+      <AppHeader
+        statusLabel={getStatusLabel(status)}
+        onNewInvoice={handleNewInvoice}
+      />
 
       <main className="mx-auto max-w-6xl space-y-5 px-4 py-6">
+        {loadError ? (
+          <p className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+            {loadError}{' '}
+            <Link to="/drafts" className="font-semibold underline">
+              Back to Drafts
+            </Link>
+          </p>
+        ) : null}
+
+        {loadingEdit ? (
+          <p className="text-sm text-slate-500">Loading draft for editing…</p>
+        ) : null}
+
+        {isEditing && !loadingEdit && !loadError ? (
+          <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+            <p className="font-semibold">Editing a saved draft</p>
+            <p className="mt-1 text-xs">
+              Only the fields you change are updated when you click Save Draft.
+              Validate and Submit are unchanged — after saving an edit you must
+              Validate with FBR again before Submit. No data is sent to FBR
+              until you choose Validate or Submit.
+            </p>
+          </div>
+        ) : null}
+
         <section className="rounded-lg border border-slate-200 bg-white p-4">
           <h2 className="text-base font-bold text-slate-900">
-            Create an FBR invoice
+            {isEditing ? 'Edit FBR invoice draft' : 'Create an FBR invoice'}
           </h2>
           <p className="mt-1 text-sm text-slate-600">
             Fill in the buyer and items, then follow the three steps at the

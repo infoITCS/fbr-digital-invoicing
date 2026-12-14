@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import AppHeader from '../components/AppHeader';
+import DateRangeFilters from '../components/DateRangeFilters';
 import { fetchDashboard } from '../api';
 import { getScenarioLabel } from '../constants';
 import { formatMoney } from '../utils/validation';
@@ -18,17 +19,17 @@ function formatDateTime(value) {
 function StatCard({ label, value, emphasize }) {
   return (
     <div
-      className={`rounded-lg border px-4 py-3 ${
+      className={`rounded-xl border px-4 py-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] ${
         emphasize
-          ? 'border-teal-300 bg-teal-50'
-          : 'border-slate-200 bg-white'
+          ? 'border-teal-200 bg-gradient-to-br from-teal-50 to-white'
+          : 'border-slate-200/80 bg-white'
       }`}
     >
       <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
         {label}
       </p>
       <p
-        className={`mt-1 font-mono text-lg ${
+        className={`mt-1.5 font-mono text-lg tracking-tight ${
           emphasize ? 'font-bold text-teal-900' : 'font-semibold text-slate-900'
         }`}
       >
@@ -49,6 +50,9 @@ const STATUS_OPTIONS = [
   { value: '__all__', label: 'All invoices' },
 ];
 
+const fieldClass =
+  'mt-1 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm outline-none transition focus:border-teal-600 focus:ring-2 focus:ring-teal-100';
+
 export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -64,8 +68,12 @@ export default function DashboardPage() {
 
   const [q, setQ] = useState('');
   const [status, setStatus] = useState('');
+  const [dateField, setDateField] = useState('invoiceDate');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  const [timeFrom, setTimeFrom] = useState('');
+  const [timeTo, setTimeTo] = useState('');
+  const [datePreset, setDatePreset] = useState('all');
   const [page, setPage] = useState(1);
 
   const load = useCallback(async () => {
@@ -73,15 +81,22 @@ export default function DashboardPage() {
     setError('');
     try {
       const list =
-        status === '__all__' ? 'all' : status && status !== 'submitted' ? 'all' : 'submitted';
+        status === '__all__'
+          ? 'all'
+          : status && status !== 'submitted'
+            ? 'all'
+            : 'submitted';
       const statusParam =
         status === '__all__' ? '' : status === '' ? '' : status;
 
       const data = await fetchDashboard({
         q,
         status: statusParam,
+        dateField,
         dateFrom,
         dateTo,
+        timeFrom,
+        timeTo,
         page,
         limit: 20,
         list,
@@ -93,11 +108,13 @@ export default function DashboardPage() {
         data.pagination || { page: 1, limit: 20, total: 0, totalPages: 1 }
       );
     } catch (err) {
-      setError(err.response?.data?.message || err.message || 'Failed to load dashboard');
+      setError(
+        err.response?.data?.message || err.message || 'Failed to load dashboard'
+      );
     } finally {
       setLoading(false);
     }
-  }, [q, status, dateFrom, dateTo, page]);
+  }, [q, status, dateField, dateFrom, dateTo, timeFrom, timeTo, page]);
 
   useEffect(() => {
     load();
@@ -106,45 +123,59 @@ export default function DashboardPage() {
   const onSearch = (e) => {
     e.preventDefault();
     setPage(1);
-    // load runs via state change when page already 1 — force if needed
     if (page === 1) load();
   };
 
+  const clearFilters = () => {
+    setQ('');
+    setStatus('');
+    setDateField('invoiceDate');
+    setDateFrom('');
+    setDateTo('');
+    setTimeFrom('');
+    setTimeTo('');
+    setDatePreset('all');
+    setPage(1);
+  };
+
   return (
-    <div className="min-h-screen bg-[linear-gradient(180deg,#f0f4f8_0%,#ffffff_28%,#f8fafc_100%)]">
+    <div className="min-h-screen bg-[linear-gradient(165deg,#e8f2f0_0%,#f8fafc_32%,#ffffff_100%)]">
       <AppHeader />
 
-      <main className="mx-auto max-w-6xl space-y-5 px-4 py-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <main className="mx-auto max-w-6xl space-y-6 px-4 py-8">
+        <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h2 className="text-lg font-bold text-slate-900">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-teal-800">
+              Records
+            </p>
+            <h2 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
               Invoice dashboard
             </h2>
-            <p className="text-sm text-slate-500">
-              Find sent invoices, check totals, and open a row for the full
-              record.
+            <p className="mt-1 max-w-xl text-sm text-slate-600">
+              All submitted invoices are kept for every month. Filter by period
+              or leave empty for all time.
             </p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={load}
               disabled={loading}
-              className="rounded border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+              className="rounded-md border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50 disabled:opacity-50"
             >
               {loading ? 'Refreshing…' : 'Refresh'}
             </button>
             <Link
               to="/"
-              className="rounded bg-teal-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-900"
+              className="inline-flex items-center gap-1.5 rounded-md bg-teal-800 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-teal-900"
             >
-              + New Invoice
+              <span className="text-base leading-none">+</span> New invoice
             </Link>
           </div>
         </div>
 
         {error ? (
-          <p className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+          <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
             {error}
           </p>
         ) : null}
@@ -185,183 +216,238 @@ export default function DashboardPage() {
         ) : null}
 
         {unknownSubmissions.length > 0 ? (
-          <section className="rounded-lg border border-orange-300 bg-orange-50 p-4 text-sm text-orange-950">
+          <section className="rounded-xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-950">
             <p className="font-semibold">
-              {unknownSubmissions.length} invoice(s) did not get a clear reply
-              from FBR
+              {unknownSubmissions.length} invoice(s) need FBR confirmation
             </p>
-            <p className="mt-1 text-xs">
+            <p className="mt-1 text-xs text-amber-900/80">
               Do not send these again until you confirm with FBR. Open details
               to review what was saved.
             </p>
           </section>
         ) : null}
 
-        <section className="rounded-lg border border-slate-200 bg-white p-4">
-          <form
-            onSubmit={onSearch}
-            className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-5"
-          >
-            <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700 lg:col-span-2">
-              Search
-              <input
-                className="rounded border border-slate-300 px-2.5 py-1.5 text-sm font-normal"
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder="FBR number, your reference, or buyer name"
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
-              Status
-              <select
-                className="rounded border border-slate-300 px-2.5 py-1.5 text-sm font-normal"
-                value={status}
-                onChange={(e) => {
-                  setStatus(e.target.value);
-                  setPage(1);
-                }}
-              >
-                {STATUS_OPTIONS.map((o) => (
-                  <option key={o.value || 'default'} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
-              Date from
-              <input
-                type="date"
-                className="rounded border border-slate-300 px-2.5 py-1.5 text-sm font-normal"
-                value={dateFrom}
-                onChange={(e) => {
-                  setDateFrom(e.target.value);
-                  setPage(1);
-                }}
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
-              Date to
-              <input
-                type="date"
-                className="rounded border border-slate-300 px-2.5 py-1.5 text-sm font-normal"
-                value={dateTo}
-                onChange={(e) => {
-                  setDateTo(e.target.value);
-                  setPage(1);
-                }}
-              />
-            </label>
-            <div className="flex items-end gap-2 lg:col-span-5">
+        <form
+          onSubmit={onSearch}
+          className="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.06)]"
+        >
+          <div className="border-b border-slate-100 bg-slate-50/80 px-5 py-3">
+            <h3 className="text-sm font-bold text-slate-800">Find invoices</h3>
+          </div>
+          <div className="space-y-4 p-5">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <label className="flex flex-col text-xs font-semibold text-slate-600">
+                Search
+                <input
+                  className={fieldClass}
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  placeholder="FBR number, your reference, or buyer name"
+                />
+              </label>
+              <label className="flex flex-col text-xs font-semibold text-slate-600">
+                Status
+                <select
+                  className={fieldClass}
+                  value={status}
+                  onChange={(e) => {
+                    setStatus(e.target.value);
+                    setPage(1);
+                  }}
+                >
+                  {STATUS_OPTIONS.map((o) => (
+                    <option key={o.value || 'default'} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <DateRangeFilters
+              dateField={dateField}
+              dateFrom={dateFrom}
+              dateTo={dateTo}
+              timeFrom={timeFrom}
+              timeTo={timeTo}
+              preset={datePreset}
+              showSubmittedField
+              onChange={(patch) => {
+                if (patch.dateField != null) setDateField(patch.dateField);
+                if (patch.dateFrom != null) setDateFrom(patch.dateFrom);
+                if (patch.dateTo != null) setDateTo(patch.dateTo);
+                if (patch.timeFrom != null) setTimeFrom(patch.timeFrom);
+                if (patch.timeTo != null) setTimeTo(patch.timeTo);
+                if (patch.preset != null) setDatePreset(patch.preset);
+                setPage(1);
+              }}
+            />
+
+            <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-4">
               <button
                 type="submit"
-                className="rounded bg-teal-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-900"
+                className="rounded-md bg-teal-800 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-teal-900"
               >
                 Apply filters
               </button>
               <button
                 type="button"
-                className="rounded border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700"
-                onClick={() => {
-                  setQ('');
-                  setStatus('');
-                  setDateFrom('');
-                  setDateTo('');
-                  setPage(1);
-                }}
+                onClick={clearFilters}
+                className="rounded-md border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
               >
                 Clear
               </button>
             </div>
-          </form>
-        </section>
+          </div>
+        </form>
 
-        <section className="overflow-hidden rounded-lg border border-slate-200 bg-white">
-          <div className="border-b border-slate-200 bg-slate-50 px-4 py-3">
-            <h3 className="text-sm font-bold uppercase tracking-wide text-slate-800">
-              Invoices
-            </h3>
+        <section className="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.06)]">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3.5">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">Invoices</h3>
+              <p className="text-[11px] text-slate-500">
+                {pagination.total} result{pagination.total === 1 ? '' : 's'} ·
+                Page {pagination.page} of {pagination.totalPages}
+              </p>
+            </div>
+            <Link
+              to="/drafts"
+              className="text-xs font-semibold text-teal-800 hover:underline"
+            >
+              View drafts →
+            </Link>
           </div>
 
           {loading && !invoices.length ? (
-            <p className="p-4 text-sm text-slate-500">Loading…</p>
+            <p className="px-5 py-10 text-center text-sm text-slate-500">
+              Loading…
+            </p>
           ) : invoices.length === 0 ? (
-            <div className="p-6 text-center text-sm text-slate-500">
-              <p>No invoices match the current filters.</p>
+            <div className="px-5 py-12 text-center">
+              <p className="text-sm font-medium text-slate-700">
+                No invoices match these filters
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                Clear filters or create a new invoice.
+              </p>
               <Link
                 to="/"
-                className="mt-2 inline-block font-semibold text-teal-800 hover:underline"
+                className="mt-4 inline-flex rounded-md bg-teal-800 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-900"
               >
-                Create an invoice
+                Create invoice
               </Link>
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="min-w-full text-left text-sm">
-                <thead className="border-b border-slate-200 bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500">
-                  <tr>
-                    <th className="px-3 py-2 font-semibold">FBR number</th>
-                    <th className="px-3 py-2 font-semibold">Your reference</th>
-                    <th className="px-3 py-2 font-semibold">Date</th>
-                    <th className="px-3 py-2 font-semibold">Buyer</th>
-                    <th className="px-3 py-2 font-semibold">Type</th>
-                    <th className="px-3 py-2 font-semibold">Total</th>
-                    <th className="px-3 py-2 font-semibold">Tax scenario</th>
-                    <th className="px-3 py-2 font-semibold">Status</th>
-                    <th className="px-3 py-2 font-semibold">Sent at</th>
-                    <th className="px-3 py-2 font-semibold"></th>
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50/90 text-[11px] uppercase tracking-wide text-slate-500">
+                    <th className="whitespace-nowrap px-4 py-3 font-semibold">
+                      Sr.
+                    </th>
+                    <th className="whitespace-nowrap px-4 py-3 font-semibold">
+                      FBR number
+                    </th>
+                    <th className="whitespace-nowrap px-4 py-3 font-semibold">
+                      Reference
+                    </th>
+                    <th className="whitespace-nowrap px-4 py-3 font-semibold">
+                      Date
+                    </th>
+                    <th className="px-4 py-3 font-semibold">Buyer</th>
+                    <th className="whitespace-nowrap px-4 py-3 font-semibold">
+                      Tax rate
+                    </th>
+                    <th className="whitespace-nowrap px-4 py-3 font-semibold">
+                      Sales tax
+                    </th>
+                    <th className="whitespace-nowrap px-4 py-3 font-semibold">
+                      Total
+                    </th>
+                    <th className="px-4 py-3 font-semibold">Scenario</th>
+                    <th className="px-4 py-3 font-semibold">Status</th>
+                    <th className="whitespace-nowrap px-4 py-3 font-semibold">
+                      Sent at
+                    </th>
+                    <th className="px-4 py-3 font-semibold text-right">Open</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {invoices.map((inv) => {
+                  {invoices.map((inv, index) => {
                     const id = inv.localInvoiceId || inv._id;
+                    const srNo =
+                      (pagination.page - 1) * (pagination.limit || 20) +
+                      index +
+                      1;
                     return (
-                      <tr key={id} className="hover:bg-slate-50/80">
-                        <td className="px-3 py-2 font-mono text-xs text-slate-900">
-                          {inv.fbrInvoiceNumber || 'Not yet issued'}
+                      <tr key={id} className="transition hover:bg-teal-50/40">
+                        <td className="px-4 py-3.5 font-mono text-xs text-slate-500">
+                          {srNo}
                         </td>
-                        <td className="px-3 py-2 font-mono text-xs text-slate-600">
+                        <td className="px-4 py-3.5 font-mono text-xs font-semibold text-slate-900">
+                          {inv.fbrInvoiceNumber || (
+                            <span className="font-sans font-normal text-slate-400">
+                              Pending
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3.5 font-mono text-xs text-slate-600">
                           {inv.invoiceRefNo || '—'}
                         </td>
-                        <td className="px-3 py-2 text-slate-700">
+                        <td className="whitespace-nowrap px-4 py-3.5 text-xs text-slate-700">
                           {inv.invoiceDate || '—'}
                         </td>
-                        <td className="px-3 py-2">
-                          <div className="font-medium text-slate-900">
+                        <td className="max-w-[180px] px-4 py-3.5">
+                          <p
+                            className="truncate font-medium text-slate-900"
+                            title={inv.buyerBusinessName || ''}
+                          >
                             {inv.buyerBusinessName || '—'}
-                          </div>
-                          <div className="font-mono text-[11px] text-slate-500">
-                            {inv.buyerNTNCNIC || ''}
-                          </div>
+                          </p>
+                          {inv.buyerNTNCNIC ? (
+                            <p className="font-mono text-[11px] text-slate-500">
+                              {inv.buyerNTNCNIC}
+                            </p>
+                          ) : null}
                         </td>
-                        <td className="px-3 py-2 text-xs text-slate-700">
-                          {inv.invoiceType || '—'}
+                        <td className="whitespace-nowrap px-4 py-3.5">
+                          <span className="inline-flex rounded-md bg-slate-100 px-2 py-0.5 font-mono text-xs font-semibold text-slate-800">
+                            {inv.taxRatesLabel ||
+                              (inv.taxRates || []).join(', ') ||
+                              '—'}
+                          </span>
                         </td>
-                        <td className="px-3 py-2 font-mono text-xs font-semibold">
+                        <td className="whitespace-nowrap px-4 py-3.5 font-mono text-xs text-slate-700">
+                          {formatMoney(
+                            inv.salesTaxApplicable ??
+                              inv.totals?.salesTaxApplicable
+                          )}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3.5 font-mono text-xs font-bold text-slate-900">
                           {formatMoney(inv.totals?.totalValues)}
                         </td>
                         <td
-                          className="max-w-[180px] truncate px-3 py-2 text-xs text-slate-700"
+                          className="max-w-[160px] truncate px-4 py-3.5 text-xs text-slate-600"
                           title={getScenarioLabel(inv.scenarioId)}
                         >
                           {getScenarioLabel(inv.scenarioId)}
                         </td>
-                        <td className="px-3 py-2">
+                        <td className="px-4 py-3.5">
                           <span
-                            className={`inline-flex rounded border px-2 py-0.5 text-[11px] font-semibold ${getStatusBadgeClass(
+                            className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${getStatusBadgeClass(
                               inv.status
                             )}`}
                           >
                             {getStatusLabel(inv.status)}
                           </span>
                         </td>
-                        <td className="px-3 py-2 text-xs text-slate-600">
+                        <td className="whitespace-nowrap px-4 py-3.5 text-xs text-slate-500">
                           {formatDateTime(inv.submittedAt)}
                         </td>
-                        <td className="px-3 py-2">
+                        <td className="px-4 py-3.5 text-right">
                           <Link
                             to={`/invoices/${id}`}
-                            className="text-xs font-semibold text-teal-800 hover:underline"
+                            className="inline-flex rounded-md border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-semibold text-teal-900 hover:bg-teal-100"
                           >
                             Open
                           </Link>
@@ -375,37 +461,34 @@ export default function DashboardPage() {
           )}
 
           {pagination.totalPages > 1 ? (
-            <div className="flex items-center justify-between border-t border-slate-200 px-4 py-3 text-xs text-slate-600">
-              <span>
-                Page {pagination.page} of {pagination.totalPages} ·{' '}
-                {pagination.total} invoice(s)
+            <div className="flex items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/50 px-5 py-3 text-sm">
+              <button
+                type="button"
+                disabled={page <= 1 || loading}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 disabled:opacity-40"
+              >
+                Previous
+              </button>
+              <span className="text-xs text-slate-500">
+                Page {pagination.page} of {pagination.totalPages}
               </span>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  disabled={page <= 1 || loading}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="rounded border border-slate-300 px-2 py-1 font-semibold disabled:opacity-40"
-                >
-                  Previous
-                </button>
-                <button
-                  type="button"
-                  disabled={page >= pagination.totalPages || loading}
-                  onClick={() => setPage((p) => p + 1)}
-                  className="rounded border border-slate-300 px-2 py-1 font-semibold disabled:opacity-40"
-                >
-                  Next
-                </button>
-              </div>
+              <button
+                type="button"
+                disabled={page >= pagination.totalPages || loading}
+                onClick={() => setPage((p) => p + 1)}
+                className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 disabled:opacity-40"
+              >
+                Next
+              </button>
             </div>
           ) : null}
         </section>
       </main>
 
-      <footer className="border-t border-slate-200 py-4 text-center text-xs text-slate-500">
-        FBR number is issued only after a successful send. Your reference is
-        the number you typed on the form.
+      <footer className="border-t border-slate-200/80 py-5 text-center text-xs text-slate-500">
+        FBR number appears only after a successful send. Your reference is the
+        number you entered on the form.
       </footer>
     </div>
   );
