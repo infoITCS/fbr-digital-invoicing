@@ -405,6 +405,58 @@ router.put('/:id', async (req, res, next) => {
   }
 });
 
+/**
+ * DELETE /api/invoices/:id
+ * Remove a draft / non-submitted invoice only.
+ * Submitted, pending, and submission_unknown invoices cannot be deleted.
+ */
+router.delete('/:id', async (req, res, next) => {
+  try {
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({
+        message: 'That invoice link is invalid.',
+      });
+    }
+
+    const invoice = await Invoice.findById(req.params.id);
+    if (!invoice) {
+      return res.status(404).json({
+        message: 'Invoice not found. It may have already been deleted.',
+      });
+    }
+
+    if (!EDITABLE_STATUSES.has(invoice.status)) {
+      return res.status(409).json({
+        message:
+          invoice.status === STATUS.SUBMITTED
+            ? 'This invoice was already submitted to FBR and cannot be deleted.'
+            : invoice.status === STATUS.SUBMISSION_UNKNOWN
+              ? 'This invoice has an unclear FBR result and cannot be deleted until it is resolved.'
+              : invoice.status === STATUS.SUBMISSION_PENDING
+                ? 'A submit is in progress. Wait until it finishes before deleting.'
+                : `This invoice cannot be deleted (status: ${invoice.status}).`,
+        invoice: toPublicInvoiceDetail(invoice),
+      });
+    }
+
+    const deletedId = String(invoice._id);
+    await Invoice.deleteOne({ _id: invoice._id });
+
+    console.log('[invoice] delete', {
+      invoiceId: deletedId,
+      status: invoice.status,
+      at: new Date().toISOString(),
+    });
+
+    return res.json({
+      message: 'Draft deleted. It has been removed from the drafts list.',
+      deletedId,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
 /** POST /api/invoices/:id/validate */
 router.post('/:id/validate', async (req, res, next) => {
   try {

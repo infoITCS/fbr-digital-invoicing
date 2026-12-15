@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import AppHeader from '../components/AppHeader';
+import ConfirmModal from '../components/ConfirmModal';
 import DateRangeFilters from '../components/DateRangeFilters';
 import ViewModeToggle from '../components/ViewModeToggle';
-import { fetchDrafts } from '../api';
+import { deleteInvoice, fetchDrafts } from '../api';
 import { getScenarioLabel } from '../constants';
 import { isInvoiceEditable } from '../utils/invoiceForm';
 import { formatMoney } from '../utils/validation';
@@ -65,6 +66,8 @@ export default function DraftsPage() {
   const [datePreset, setDatePreset] = useState('all');
   const [page, setPage] = useState(1);
   const [viewMode, setViewMode] = useState('table');
+  const [deletingId, setDeletingId] = useState(null);
+  const [pendingDelete, setPendingDelete] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -114,6 +117,38 @@ export default function DraftsPage() {
     setTimeTo('');
     setDatePreset('all');
     setPage(1);
+  };
+
+  const askDelete = (inv) => {
+    const id = inv._id || inv.localInvoiceId;
+    if (!id || !isInvoiceEditable(inv.status)) return;
+    setPendingDelete(inv);
+  };
+
+  const cancelDelete = () => {
+    if (deletingId) return;
+    setPendingDelete(null);
+  };
+
+  const confirmDelete = async () => {
+    const inv = pendingDelete;
+    if (!inv) return;
+    const id = inv._id || inv.localInvoiceId;
+    if (!id) return;
+
+    setDeletingId(id);
+    setError('');
+    try {
+      await deleteInvoice(id);
+      setPendingDelete(null);
+      await load();
+    } catch (err) {
+      setError(
+        err.response?.data?.message || err.message || 'Failed to delete draft'
+      );
+    } finally {
+      setDeletingId(null);
+    }
   };
 
   return (
@@ -366,12 +401,22 @@ export default function DraftsPage() {
                               Review
                             </Link>
                             {isInvoiceEditable(inv.status) ? (
-                              <Link
-                                to={`/edit/${id}`}
-                                className="inline-flex rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                              >
-                                Edit
-                              </Link>
+                              <>
+                                <Link
+                                  to={`/edit/${id}`}
+                                  className="inline-flex rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                                >
+                                  Edit
+                                </Link>
+                                <button
+                                  type="button"
+                                  onClick={() => askDelete(inv)}
+                                  disabled={Boolean(deletingId)}
+                                  className="inline-flex rounded-md border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-800 hover:bg-red-100 disabled:opacity-50"
+                                >
+                                  {deletingId === id ? 'Deleting…' : 'Delete'}
+                                </button>
+                              </>
                             ) : null}
                           </div>
                         </td>
@@ -463,12 +508,22 @@ export default function DraftsPage() {
                         Review
                       </Link>
                       {isInvoiceEditable(inv.status) ? (
-                        <Link
-                          to={`/edit/${id}`}
-                          className="inline-flex items-center justify-center rounded-md border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                        >
-                          Edit
-                        </Link>
+                        <>
+                          <Link
+                            to={`/edit/${id}`}
+                            className="inline-flex items-center justify-center rounded-md border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                          >
+                            Edit
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={() => askDelete(inv)}
+                            disabled={Boolean(deletingId)}
+                            className="inline-flex items-center justify-center rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-800 hover:bg-red-100 disabled:opacity-50"
+                          >
+                            {deletingId === id ? 'Deleting…' : 'Delete'}
+                          </button>
+                        </>
                       ) : null}
                     </div>
                   </article>
@@ -502,6 +557,20 @@ export default function DraftsPage() {
           ) : null}
         </section>
       </main>
+
+      <ConfirmModal
+        open={Boolean(pendingDelete)}
+        title="Delete this draft?"
+        message={`Delete draft for "${
+          pendingDelete?.buyerBusinessName || 'this buyer'
+        }"? This only removes it from Drafts. It does not change anything already sent to FBR.`}
+        confirmLabel="Delete draft"
+        cancelLabel="Keep draft"
+        busy={Boolean(deletingId)}
+        danger
+        onConfirm={confirmDelete}
+        onCancel={cancelDelete}
+      />
     </div>
   );
 }

@@ -92,6 +92,12 @@ export async function getInvoice(id) {
   return data;
 }
 
+/** Delete a draft / non-submitted invoice only */
+export async function deleteInvoice(id) {
+  const { data } = await api.delete(`/invoices/${id}`);
+  return data;
+}
+
 export function getErrorPayload(error) {
   if (error.response?.data) {
     return {

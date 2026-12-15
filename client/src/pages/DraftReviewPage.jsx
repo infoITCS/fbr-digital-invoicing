@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import AppHeader from '../components/AppHeader';
+import ConfirmModal from '../components/ConfirmModal';
 import ResponsePanel from '../components/ResponsePanel';
 import {
+  deleteInvoice,
   getErrorPayload,
   getInvoice,
   submitInvoice,
@@ -63,6 +65,7 @@ export default function DraftReviewPage() {
   const [resultError, setResultError] = useState(null);
   const [fbrResponse, setFbrResponse] = useState(null);
   const [fbrHttpStatus, setFbrHttpStatus] = useState(null);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -91,6 +94,34 @@ export default function DraftReviewPage() {
   const canEdit = invoice && isInvoiceEditable(status);
   const canValidate = busy == null && invoice && !locked;
   const canSubmit = busy == null && status === 'validated';
+  const canDelete = canEdit && busy == null;
+
+  const askDelete = () => {
+    if (!canDelete) return;
+    setShowDeleteModal(true);
+  };
+
+  const cancelDelete = () => {
+    if (busy === 'delete') return;
+    setShowDeleteModal(false);
+  };
+
+  const confirmDelete = async () => {
+    if (!invoice?._id || !canDelete) return;
+
+    setBusy('delete');
+    setError('');
+    try {
+      await deleteInvoice(invoice._id || invoice.localInvoiceId || id);
+      setShowDeleteModal(false);
+      navigate('/drafts', { replace: true });
+    } catch (err) {
+      setError(
+        err.response?.data?.message || err.message || 'Failed to delete draft'
+      );
+      setBusy(null);
+    }
+  };
 
   const handleValidate = async () => {
     if (!invoice?._id) return;
@@ -195,6 +226,16 @@ export default function DraftReviewPage() {
                 Edit draft
               </Link>
             ) : null}
+            {canDelete ? (
+              <button
+                type="button"
+                onClick={askDelete}
+                disabled={busy != null}
+                className="rounded border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-800 hover:bg-red-100 disabled:opacity-50"
+              >
+                {busy === 'delete' ? 'Deleting…' : 'Delete'}
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={load}
@@ -232,6 +273,16 @@ export default function DraftReviewPage() {
                   >
                     Edit draft
                   </Link>
+                ) : null}
+                {canDelete ? (
+                  <button
+                    type="button"
+                    onClick={askDelete}
+                    disabled={busy != null}
+                    className="rounded border border-red-200 bg-red-50 px-4 py-2 text-sm font-semibold text-red-800 hover:bg-red-100 disabled:opacity-50"
+                  >
+                    {busy === 'delete' ? 'Deleting…' : 'Delete draft'}
+                  </button>
                 ) : null}
                 <button
                   type="button"
@@ -409,6 +460,20 @@ export default function DraftReviewPage() {
           </>
         ) : null}
       </main>
+
+      <ConfirmModal
+        open={showDeleteModal}
+        title="Delete this draft?"
+        message={`Delete draft for "${
+          invoice?.buyerBusinessName || 'this buyer'
+        }"? This only removes it from Drafts. It does not change anything already sent to FBR.`}
+        confirmLabel="Delete draft"
+        cancelLabel="Keep draft"
+        busy={busy === 'delete'}
+        danger
+        onConfirm={confirmDelete}
+        onCancel={cancelDelete}
+      />
     </div>
   );
 }
